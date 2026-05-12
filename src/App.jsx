@@ -51,7 +51,7 @@ export default function App() {
     setError(null);
     setSaveStatus('idle');
     try {
-      const parsed = await parseExcelFile(file);
+      const { rows: parsed } = await parseExcelFile(file);
       setRows(parsed);
       setFileName(file.name);
 
