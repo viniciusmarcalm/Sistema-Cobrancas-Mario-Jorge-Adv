@@ -12,9 +12,6 @@ import FechamentoMes from './FechamentoMes';
 import ComposicaoRecebimento from './ComposicaoRecebimento';
 import EvolucaoRecebimento from './EvolucaoRecebimento';
 import EficienciaCobranca from './EficienciaCobranca';
-const RecuperacaoDinheiroVelho = lazy(() => import('./RecuperacaoDinheiroVelho'));
-const MetasRecuperacao         = lazy(() => import('./MetasRecuperacao'));
-const ComissaoCobradores       = lazy(() => import('./ComissaoCobradores'));
 import FiltroAvancado from './FiltroAvancado';
 import {
   computeClientRanking,
@@ -22,6 +19,10 @@ import {
   computeSegmentData,
   filterRows,
 } from '../utils/dataProcessor';
+
+const RecuperacaoDinheiroVelho = lazy(() => import('./RecuperacaoDinheiroVelho'));
+const MetasRecuperacao         = lazy(() => import('./MetasRecuperacao'));
+const ComissaoCobradores       = lazy(() => import('./ComissaoCobradores'));
 
 
 const TABS = [
