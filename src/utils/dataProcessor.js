@@ -669,6 +669,7 @@ export function filterRows(rows, filters) {
     if (filters.segmento  && filters.segmento  !== 'Todos' && r.segmento  !== filters.segmento)  return false;
     if (filters.situacao  && filters.situacao  !== 'Todos' && r.situacao  !== filters.situacao)  return false;
     if (filters.prioridade && filters.prioridade !== 'Todos' && r.prioridade !== filters.prioridade) return false;
+    if (filters.grupos && filters.grupos.length > 0 && !filters.grupos.includes(r.grupos)) return false;
 
     // ── Filtro de valor ───────────────────────────────────────────────────────
     if (filters.valorMin !== undefined && filters.valorMin !== '' && filters.valorMin !== null) {
@@ -682,9 +683,17 @@ export function filterRows(rows, filters) {
     const periodoMode = filters.periodoMode ?? 'all';
 
     if (periodoMode === 'months') {
-      // Filtra por competenciaKey (Vencimento Original)
+      // Recebidas: data de pagamento. Demais: competência (Vencimento Original)
       const months = filters.selectedMonths ?? [];
-      if (months.length > 0 && !months.includes(r.competenciaKey)) return false;
+      if (months.length > 0) {
+        if (r.situacao === 'recebida' && r.dataPagamento) {
+          const pd = r.dataPagamento;
+          const payKey = `${pd.getFullYear()}-${String(pd.getMonth() + 1).padStart(2, '0')}`;
+          if (!months.includes(payKey)) return false;
+        } else {
+          if (!months.includes(r.competenciaKey)) return false;
+        }
+      }
 
     } else if (periodoMode === 'range') {
       // Data de referência: pagamento para recebidas, vencimento para demais

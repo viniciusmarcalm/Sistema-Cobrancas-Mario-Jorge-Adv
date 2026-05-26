@@ -13,6 +13,7 @@ import ComposicaoRecebimento from './ComposicaoRecebimento';
 import EvolucaoRecebimento from './EvolucaoRecebimento';
 import EficienciaCobranca from './EficienciaCobranca';
 import FiltroAvancado from './FiltroAvancado';
+import FiltroGrupos from './FiltroGrupos';
 import {
   computeClientRanking,
   computeParetoData,
@@ -47,6 +48,20 @@ const SAVE_STATUS = {
 export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset, onLogout }) {
   const [activeTab, setActiveTab] = useState('diagnostico');
 
+  // Filtro global de grupos — aplicado em todas as abas
+  const [selectedGrupos, setSelectedGrupos] = useState([]);
+
+  const availableGrupos = useMemo(() => {
+    const set = new Set(rows.map(r => r.grupos).filter(g => g != null && g !== ''));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [rows]);
+
+  const globalFilteredRows = useMemo(() =>
+    selectedGrupos.length === 0
+      ? rows
+      : rows.filter(r => selectedGrupos.includes(r.grupos)),
+  [rows, selectedGrupos]);
+
   // Filtros locais da aba Clientes — isolados das demais abas
   const [clienteFilters, setClienteFilters] = useState({
     segmento: 'Todos', situacao: 'Todos',
@@ -56,16 +71,16 @@ export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset
 
   const availableMonths = useMemo(() => {
     const map = {};
-    rows.forEach(r => {
+    globalFilteredRows.forEach(r => {
       if (r.competenciaKey && r.competenciaKey !== 'Sem data')
         map[r.competenciaKey] = r.competenciaLabel;
     });
     return Object.entries(map)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, label]) => ({ key, label }));
-  }, [rows]);
+  }, [globalFilteredRows]);
 
-  const clienteFilteredRows = useMemo(() => filterRows(rows, {
+  const clienteFilteredRows = useMemo(() => filterRows(globalFilteredRows, {
     segmento: clienteFilters.segmento,
     situacao: clienteFilters.situacao,
     periodoMode: clienteFilters.periodoMode,
@@ -74,11 +89,11 @@ export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset
     dateTo: clienteFilters.dateTo,
     valorMin: clienteFilters.valorMin,
     valorMax: clienteFilters.valorMax,
-  }), [rows, clienteFilters]);
+  }), [globalFilteredRows, clienteFilters]);
 
-  const ranking     = useMemo(() => computeClientRanking(clienteFilteredRows), [clienteFilteredRows]);
-  const paretoData  = useMemo(() => computeParetoData(ranking),                [ranking]);
-  const segmentData = useMemo(() => computeSegmentData(clienteFilteredRows),   [clienteFilteredRows]);
+  const ranking     = useMemo(() => computeClientRanking(clienteFilteredRows),  [clienteFilteredRows]);
+  const paretoData  = useMemo(() => computeParetoData(ranking),                 [ranking]);
+  const segmentData = useMemo(() => computeSegmentData(clienteFilteredRows),    [clienteFilteredRows]);
 
   const clientePeriodoValue = {
     mode: clienteFilters.periodoMode, selectedMonths: clienteFilters.selectedMonths,
@@ -198,28 +213,38 @@ export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset
       <div className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${sidebarOpen ? 'ml-56' : 'ml-14'}`}>
 
         {/* Top bar */}
-        <header className="bg-white border-b border-slate-100 px-6 py-3 flex items-center justify-between sticky top-0 z-40 shadow-sm">
-          <div>
+        <header className="bg-white border-b border-slate-100 px-6 py-3 flex items-center justify-between sticky top-0 z-40 shadow-sm gap-4">
+          <div className="shrink-0">
             <h1 className="text-base font-semibold text-slate-800">{activeLabel}</h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              {fileName} · {rows.length} registros
+              {fileName} · {selectedGrupos.length > 0 ? `${globalFilteredRows.length} de ${rows.length}` : rows.length} registros
             </p>
           </div>
+          {availableGrupos.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500 shrink-0">Grupo:</span>
+              <FiltroGrupos
+                grupos={availableGrupos}
+                selected={selectedGrupos}
+                onChange={setSelectedGrupos}
+              />
+            </div>
+          )}
         </header>
 
         {/* Main content */}
         <main className="flex-1 px-6 py-6 max-w-screen-2xl w-full mx-auto">
         {activeTab === 'diagnostico' && (
-          <DiagnosticoGeral rows={rows} />
+          <DiagnosticoGeral rows={globalFilteredRows} />
         )}
         {activeTab === 'composicao' && (
-          <ComposicaoRecebimento rows={rows} />
+          <ComposicaoRecebimento rows={globalFilteredRows} />
         )}
         {activeTab === 'produtividade' && (
-          <EvolucaoRecebimento rows={rows} />
+          <EvolucaoRecebimento rows={globalFilteredRows} />
         )}
         {activeTab === 'eficiencia' && (
-          <EficienciaCobranca rows={rows} />
+          <EficienciaCobranca rows={globalFilteredRows} />
         )}
         {activeTab === 'clientes' && (
           <div className="space-y-6">
@@ -285,28 +310,28 @@ export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset
               </div>
               {hasActiveClienteFilters && (
                 <p className="text-xs text-blue-600 w-full">
-                  {clienteFilteredRows.length} de {rows.length} registros exibidos
+                  {clienteFilteredRows.length} de {globalFilteredRows.length} registros exibidos
                 </p>
               )}
             </div>
 
             <AnaliseClientes paretoData={paretoData} segmentData={segmentData} />
             <div className="border-t border-slate-200 pt-6">
-              <RankingCobranca ranking={ranking} rows={rows} />
+              <RankingCobranca ranking={ranking} rows={globalFilteredRows} />
             </div>
           </div>
         )}
         {activeTab === 'plano' && (
-          <FechamentoMes rows={rows} />
+          <FechamentoMes rows={globalFilteredRows} />
         )}
         {activeTab === 'recuperacao' && (
           <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Carregando…</div>}>
-            <RecuperacaoDinheiroVelho rows={rows} />
+            <RecuperacaoDinheiroVelho rows={globalFilteredRows} />
           </Suspense>
         )}
         {activeTab === 'metas' && (
           <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Carregando…</div>}>
-            <MetasRecuperacao rows={rows} />
+            <MetasRecuperacao rows={globalFilteredRows} />
           </Suspense>
         )}
         {activeTab === 'comissao' && (
