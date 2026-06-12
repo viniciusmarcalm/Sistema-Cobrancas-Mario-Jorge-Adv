@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Users, Search, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { Users, Search, ChevronDown, ChevronUp, Download, ContactRound } from 'lucide-react';
 import TooltipInfo from './TooltipInfo';
 import { fmtBRL, fmtPct } from '../utils/formatters';
 import { PRIORITY_CONFIG } from '../constants';
@@ -12,7 +12,7 @@ const SEG_COLOR = {
   'Outros': 'badge-blue',
 };
 
-export default function RankingCobranca({ ranking, rows = [] }) {
+export default function RankingCobranca({ ranking, rows = [], onOpenCRM }) {
   const [search, setSearch] = useState('');
   const [filterPriority, setFilterPriority] = useState('Todos');
   const [filterSeg, setFilterSeg] = useState('Todos');
@@ -161,6 +161,7 @@ export default function RankingCobranca({ ranking, rows = [] }) {
                   Prioridade
                 </th>
                 <th className="py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wide text-left">Ação Recomendada</th>
+                {onOpenCRM && <th className="py-3 px-2 w-8" />}
               </tr>
             </thead>
             <tbody>
@@ -197,6 +198,17 @@ export default function RankingCobranca({ ranking, rows = [] }) {
                       <span className={pConf.cls}>{pConf.label}</span>
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600 max-w-[200px]">{c.acaoRecomendada}</td>
+                    {onOpenCRM && (
+                      <td className="py-3 px-2" onClick={e => e.stopPropagation()}>
+                        <button
+                          onClick={() => onOpenCRM(c)}
+                          title="Abrir no CRM"
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <ContactRound className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

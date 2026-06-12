@@ -106,19 +106,28 @@ export default function EficienciaCobranca({ rows = [] }) {
       {/* ── KPI cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="card border-l-4 border-l-slate-300">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Clientes Analisados</p>
+          <div className="flex items-center gap-1 mb-2">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Clientes Analisados</p>
+            <TooltipInfo text="Total de clientes únicos identificados pela coluna 'Nome' (ou 'Documento' como fallback). Cada cliente agrupa todas as suas cobranças em ordem cronológica pelo Vencimento Original." />
+          </div>
           <p className="text-xl font-bold text-slate-800">{kpis.total}</p>
           <p className="text-xs text-slate-400 mt-1">com histórico de cobranças</p>
         </div>
         <div className="card border-l-4 border-l-green-500">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Adimplentes</p>
+          <div className="flex items-center gap-1 mb-2">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Adimplentes</p>
+            <TooltipInfo text="Clientes em que 100% das parcelas têm Situação = 'Recebida'. Fórmula: clientes onde countVencidas = 0. % = Adimplentes ÷ Total de clientes analisados × 100." />
+          </div>
           <p className="text-xl font-bold text-green-700">{kpis.adimplentes}</p>
           <p className="text-xs text-slate-400 mt-1">
             {kpis.total > 0 ? fmtPct((kpis.adimplentes / kpis.total) * 100) : '—'} do total
           </p>
         </div>
         <div className="card border-l-4 border-l-red-500">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Com Inadimplência</p>
+          <div className="flex items-center gap-1 mb-2">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Com Inadimplência</p>
+            <TooltipInfo text="Clientes com ao menos uma parcela com Situação = 'Vencida'. Inclui perfis: 'Inadimplente desde a 1ª', 'Quebrou após N parcelas' e 'Padrão misto'. % = Com Inadimplência ÷ Total × 100." />
+          </div>
           <p className="text-xl font-bold text-red-700">{kpis.inadimplentes}</p>
           <p className="text-xs text-slate-400 mt-1">
             {kpis.total > 0 ? fmtPct((kpis.inadimplentes / kpis.total) * 100) : '—'} do total
@@ -127,7 +136,7 @@ export default function EficienciaCobranca({ rows = [] }) {
         <div className="card border-l-4 border-l-amber-500">
           <div className="flex items-center gap-1 mb-2">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Parcela Média de Quebra</p>
-            <TooltipInfo text="Parcela média em que os clientes com inadimplência começaram a não pagar." />
+            <TooltipInfo text="Média aritmética da primeira parcela vencida de cada cliente inadimplente. Parcelas ordenadas por Vencimento Original. Ex.: 3ª parcela = clientes tendem a parar de pagar logo no início do compromisso. Fórmula: Σ(primeira parcela vencida) ÷ total de clientes inadimplentes." />
           </div>
           {kpis.mediaQuebra !== null ? (
             <>

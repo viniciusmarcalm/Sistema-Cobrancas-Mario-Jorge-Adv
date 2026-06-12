@@ -258,7 +258,7 @@ export default function ComposicaoRecebimento({ rows = [] }) {
         <div className="card border-l-4 border-l-blue-500">
           <div className="flex items-center gap-1 mb-2">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Mais Saudável</p>
-            <TooltipInfo text="Mês com maior percentual de dinheiro novo (pagamentos no próprio mês de vencimento)." />
+            <TooltipInfo text="Mês de caixa (Data de Pagamento) com maior % de dinheiro novo. Fórmula: Valor Novo ÷ Total Recebido no mês × 100. 'Novo' = diferença em meses entre Data de Pagamento e Vencimento Original ≤ 0." />
           </div>
           {totals.melhorMes ? (
             <>

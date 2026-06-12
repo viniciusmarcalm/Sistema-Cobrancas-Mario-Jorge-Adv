@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users,
   RefreshCw, CalendarCheck, LogOut,
   CloudOff, CheckCircle2, Loader2, Layers, BarChart2, Target,
-  ChevronLeft, ChevronRight, Coins, Flag, Award,
+  ChevronLeft, ChevronRight, ContactRound, TrendingUp,
 } from 'lucide-react';
 import DiagnosticoGeral from './DiagnosticoGeral';
 import AnaliseClientes from './AnaliseClientes';
@@ -14,6 +14,9 @@ import EvolucaoRecebimento from './EvolucaoRecebimento';
 import EficienciaCobranca from './EficienciaCobranca';
 import FiltroAvancado from './FiltroAvancado';
 import FiltroGrupos from './FiltroGrupos';
+import CRMPage from './CRMPage';
+import FunilCobranca from './FunilCobranca';
+import { useCRM } from '../hooks/useCRM';
 import {
   computeClientRanking,
   computeParetoData,
@@ -33,10 +36,8 @@ const TABS = [
   { id: 'eficiencia',    label: 'Eficiência',         icon: Target          },
   { id: 'clientes',      label: 'Clientes & Ranking', icon: Users           },
   { id: 'plano',         label: 'Fechamento Mensal',  icon: CalendarCheck   },
-  // hidden: aguardando habilitação
-  // { id: 'recuperacao',   label: 'Dinheiro Velho',     icon: Coins           },
-  // { id: 'metas',         label: 'Metas',              icon: Flag            },
-  // { id: 'comissao',      label: 'Comissão',           icon: Award           },
+  { id: 'crm',           label: 'CRM',                icon: ContactRound    },
+  { id: 'funil',         label: 'Funil Comercial',    icon: TrendingUp      },
 ];
 
 const SAVE_STATUS = {
@@ -47,6 +48,26 @@ const SAVE_STATUS = {
 
 export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset, onLogout }) {
   const [activeTab, setActiveTab] = useState('diagnostico');
+
+  // CRM state (lifted so RankingCobranca pode abrir clientes no CRM)
+  const { clientes: crmClientes, metas: crmMetas, addCliente, findOrAddCliente, updateCliente, removeCliente, addInteracao, setMeta } = useCRM();
+  const [crmOpenId, setCrmOpenId] = useState(null);
+
+  const handleOpenCRM = (clienteRanking) => {
+    const id = findOrAddCliente({
+      nome: clienteRanking.nome,
+      documento: clienteRanking.documento,
+      celular: clienteRanking.celular,
+      email: clienteRanking.email,
+      segmento: clienteRanking.segmento,
+      responsavel: clienteRanking.responsavel,
+      valorAberto: clienteRanking.valorAberto,
+      diasMaxAtraso: clienteRanking.diasMaxAtraso,
+      prioridade: clienteRanking.prioridade,
+    }, crmClientes);
+    setCrmOpenId(id);
+    setActiveTab('crm');
+  };
 
   // Filtro global de grupos — aplicado em todas as abas
   const [selectedGrupos, setSelectedGrupos] = useState([]);
@@ -233,7 +254,7 @@ export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset
         </header>
 
         {/* Main content */}
-        <main className="flex-1 px-6 py-6 max-w-screen-2xl w-full mx-auto">
+        <main className={`flex-1 w-full ${activeTab === 'crm' ? 'overflow-hidden flex flex-col' : 'px-6 py-6 max-w-screen-2xl mx-auto overflow-y-auto'}`}>
         {activeTab === 'diagnostico' && (
           <DiagnosticoGeral rows={globalFilteredRows} />
         )}
@@ -317,12 +338,30 @@ export default function Dashboard({ rows, fileName, saveStatus = 'idle', onReset
 
             <AnaliseClientes paretoData={paretoData} segmentData={segmentData} />
             <div className="border-t border-slate-200 pt-6">
-              <RankingCobranca ranking={ranking} rows={globalFilteredRows} />
+              <RankingCobranca ranking={ranking} rows={globalFilteredRows} onOpenCRM={handleOpenCRM} />
             </div>
           </div>
         )}
         {activeTab === 'plano' && (
           <FechamentoMes rows={globalFilteredRows} />
+        )}
+        {activeTab === 'crm' && (
+          <CRMPage
+            clientes={crmClientes}
+            rows={rows}
+            onAddCliente={addCliente}
+            onUpdateCliente={updateCliente}
+            onRemoveCliente={removeCliente}
+            onAddInteracao={addInteracao}
+            openClienteId={crmOpenId}
+          />
+        )}
+        {activeTab === 'funil' && (
+          <FunilCobranca
+            clientes={crmClientes}
+            metas={crmMetas}
+            onSetMeta={setMeta}
+          />
         )}
         {activeTab === 'recuperacao' && (
           <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Carregando…</div>}>

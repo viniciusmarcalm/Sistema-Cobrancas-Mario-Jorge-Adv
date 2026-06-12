@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, Legend,
 } from 'recharts';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import FiltroAvancado, { PERIODO_INITIAL } from './FiltroAvancado';
 import TooltipInfo from './TooltipInfo';
+import { monthsDiffCalc } from '../utils/dataProcessor';
 
 const fmt  = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const fPct = v => `${Number(v).toFixed(1)}%`;
@@ -32,12 +35,121 @@ function PctBar({ value }) {
 
 function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
+  const bar  = payload.find(p => p.dataKey === 'valor');
+  const line = payload.find(p => p.dataKey === 'acumulado');
   return (
-    <div className="bg-white shadow-lg rounded-xl border border-slate-100 p-3 text-sm min-w-[180px]">
-      <p className="font-semibold text-slate-700 mb-1">{label}</p>
-      <p className="text-green-600 font-bold">{fmt(payload[0]?.value ?? 0)}</p>
-      {payload[0]?.payload?.count != null && (
-        <p className="text-xs text-slate-400 mt-0.5">{payload[0].payload.count} cobranças</p>
+    <div className="bg-white shadow-lg rounded-xl border border-slate-100 p-3 text-sm min-w-[200px]">
+      <p className="font-semibold text-slate-700 mb-2">{label}</p>
+      {bar && (
+        <div className="flex justify-between gap-4">
+          <span className="text-slate-500">Recuperado</span>
+          <span className="text-green-600 font-bold">{fmt(bar.value ?? 0)}</span>
+        </div>
+      )}
+      {bar?.payload?.count != null && (
+        <div className="flex justify-between gap-4">
+          <span className="text-slate-500">Cobranças</span>
+          <span className="text-slate-600">{bar.payload.count}</span>
+        </div>
+      )}
+      {line && (
+        <div className="flex justify-between gap-4 border-t border-slate-100 mt-1.5 pt-1.5">
+          <span className="text-slate-500">Acumulado</span>
+          <span className="text-blue-600 font-bold">{fmt(line.value ?? 0)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const fmtDate = d => d instanceof Date ? d.toLocaleDateString('pt-BR') : '—';
+
+function ParcelasExpand({ rows, competenciaKey }) {
+  const [situFilter, setSituFilter] = useState('Todos');
+
+  const parcelas = useMemo(() => {
+    const base = rows.filter(r => r.competenciaKey === competenciaKey);
+    if (situFilter === 'Todos') return base;
+    return base.filter(r => r.situacao === situFilter);
+  }, [rows, competenciaKey, situFilter]);
+
+  const totais = useMemo(() => ({
+    valor: parcelas.reduce((s, r) => s + (r.valor || 0), 0),
+    count: parcelas.length,
+  }), [parcelas]);
+
+  const FILTROS = [
+    { label: 'Todos',    value: 'Todos'    },
+    { label: 'Recebido', value: 'recebida' },
+    { label: 'Vencido',  value: 'vencida'  },
+  ];
+
+  return (
+    <div className="bg-slate-50 border-t border-slate-100 px-4 py-4">
+      {/* Filtro situação */}
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-xs text-slate-500 font-medium">Situação:</span>
+        {FILTROS.map(f => (
+          <button
+            key={f.value}
+            onClick={() => setSituFilter(f.value)}
+            className={`text-xs px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+              situFilter === f.value
+                ? f.value === 'recebida' ? 'bg-green-100 text-green-700 ring-1 ring-green-200'
+                : f.value === 'vencida'  ? 'bg-red-100 text-red-700 ring-1 ring-red-200'
+                : 'bg-blue-100 text-blue-700 ring-1 ring-blue-200'
+                : 'bg-white text-slate-500 ring-1 ring-slate-200 hover:ring-slate-300'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+        <span className="text-xs text-slate-400 ml-auto">{parcelas.length} parcela{parcelas.length !== 1 ? 's' : ''}</span>
+      </div>
+
+      {/* Tabela de parcelas */}
+      {parcelas.length === 0 ? (
+        <p className="text-xs text-slate-400 py-4 text-center">Nenhuma parcela para o filtro selecionado</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-white border-b border-slate-200">
+                {['Nome / Devedor', 'Documento', 'Vencimento Original', 'Data Pagamento', 'Valor', 'Atraso', 'Situação'].map(h => (
+                  <th key={h} className="text-left py-2 px-3 font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {parcelas.map((r, i) => (
+                <tr key={r._idx ?? i} className="border-b border-slate-100 hover:bg-white transition-colors">
+                  <td className="py-2 px-3 font-medium text-slate-700 max-w-[200px] truncate">{r.nome || '—'}</td>
+                  <td className="py-2 px-3 text-slate-500">{r.documento || '—'}</td>
+                  <td className="py-2 px-3 text-slate-600">{fmtDate(r.vencimentoOriginal || r.vencimento)}</td>
+                  <td className="py-2 px-3 text-slate-600">{r.situacao === 'recebida' ? fmtDate(r.dataPagamento) : '—'}</td>
+                  <td className="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">{fmt(r.valor || 0)}</td>
+                  <td className="py-2 px-3 text-slate-500">{r.diasAtraso > 0 ? `${r.diasAtraso}d` : '—'}</td>
+                  <td className="py-2 px-3">
+                    <span className={`inline-block px-2 py-0.5 rounded-full font-semibold ${
+                      r.situacao === 'recebida'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-red-100 text-red-700'
+                    }`}>
+                      {r.situacao === 'recebida' ? 'Recebido' : 'Vencido'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-white border-t-2 border-slate-200">
+                <td colSpan={4} className="py-2 px-3 font-bold text-slate-600">Total ({totais.count})</td>
+                <td className="py-2 px-3 font-bold text-slate-700">{fmt(totais.valor)}</td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -45,26 +157,54 @@ function ChartTooltip({ active, payload, label }) {
 
 export default function RecuperacaoDinheiroVelho({ rows }) {
   const [filters, setFilters] = useState(FILTER_INITIAL);
+  const [expandedKey, setExpandedKey] = useState(null);
 
   const currentMonth = useMemo(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
+  const nextMonth = (ym) => {
+    const [y, m] = ym.split('-').map(Number);
+    return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  };
+
+  // Corte dinâmico: acompanha o filtro de período quando ativo
+  const effectiveCutoff = useMemo(() => {
+    const { mode, selectedMonths, dateTo } = filters.periodo;
+    if (mode === 'months' && selectedMonths.length > 0)
+      return nextMonth([...selectedMonths].sort().pop());
+    if (mode === 'range' && dateTo)
+      return nextMonth(dateTo.slice(0, 7));
+    return currentMonth;
+  }, [filters.periodo, currentMonth]);
+
+  const isVelhoRow = useCallback((row, cutoff) => {
+    if (row.situacao === 'recebida') {
+      if (!row.dataPagamento) return false;
+      const cd = row.vencimentoOriginal || row.vencimento;
+      if (!cd) return true;
+      const diff = monthsDiffCalc(row.dataPagamento, cd);
+      if (isNaN(diff)) return true;
+      return diff >= 1;
+    }
+    return !!(row.competenciaKey && row.competenciaKey < cutoff);
+  }, []);
+
   const availableMonths = useMemo(() => {
     const map = {};
     rows.forEach(r => {
-      if (r.competenciaKey && r.competenciaKey < currentMonth)
+      if (isVelhoRow(r, currentMonth) && r.competenciaKey)
         map[r.competenciaKey] = r.competenciaLabel || r.competenciaKey;
     });
     return Object.entries(map)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, label]) => ({ key, label }));
-  }, [rows, currentMonth]);
+  }, [rows, isVelhoRow, currentMonth]);
 
-  // "Dinheiro velho" = competência anterior ao mês atual
+  // "Dinheiro velho": recebidas pagas com ≥1 mês de atraso; vencidas antes do corte efetivo
   const velhoRows = useMemo(() => {
-    let r = rows.filter(row => row.competenciaKey && row.competenciaKey < currentMonth);
+    let r = rows.filter(row => isVelhoRow(row, effectiveCutoff));
 
     if (filters.segmento !== 'Todos')
       r = r.filter(row => row.segmento === filters.segmento);
@@ -86,7 +226,7 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
       r = r.filter(row => (row.valor ?? 0) <= parseFloat(filters.valorMax));
 
     return r;
-  }, [rows, currentMonth, filters]);
+  }, [rows, effectiveCutoff, filters, isVelhoRow]);
 
   const stats = useMemo(() => {
     const recebidas = velhoRows.filter(r => r.situacao === 'recebida');
@@ -109,7 +249,7 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
     };
   }, [velhoRows]);
 
-  // Gráfico: recuperação por mês de pagamento
+  // Gráfico: recuperação por mês de pagamento + acumulado
   const chartData = useMemo(() => {
     const map = {};
     velhoRows
@@ -122,7 +262,10 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
         map[k].valor += r.valor || 0;
         map[k].count += 1;
       });
-    return Object.values(map).sort((a, b) => a.key.localeCompare(b.key));
+    let acumulado = 0;
+    return Object.values(map)
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map(d => { acumulado += d.valor; return { ...d, acumulado }; });
   }, [velhoRows]);
 
   // Tabela: detalhamento por competência
@@ -159,7 +302,7 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
       sub: `${stats.countRec} cobranças pagas`,
       color: 'text-green-600',
       ring: 'ring-green-100',
-      tooltip: 'Soma de todas as cobranças com situação "recebida" cujas competências são anteriores ao mês atual. Representa o dinheiro velho efetivamente recuperado pela equipe de cobrança.',
+      tooltip: 'Soma da coluna "Valor" de cobranças com Situação = "Recebida" pagas com atraso ≥ 1 mês (diferença em meses entre Data de Pagamento e Vencimento Original ≥ 1). Mesmo critério usado na página Composição para classificar "Dinheiro Velho".',
     },
     {
       label: 'Em Aberto',
@@ -248,7 +391,11 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
         </div>
         <div className="flex items-center justify-between w-full">
           <p className="text-xs text-slate-400">
-            Competências anteriores a <span className="font-semibold text-slate-600">{currentMonth}</span>
+            Recebidas com ≥ 1 mês de atraso · Vencidas de competências anteriores a{' '}
+            <span className="font-semibold text-slate-600">{effectiveCutoff}</span>
+            {effectiveCutoff !== currentMonth && (
+              <span className="text-blue-500 ml-1">(ajustado pelo filtro)</span>
+            )}
           </p>
           {hasActiveFilters && (
             <p className="text-xs text-blue-600">
@@ -272,32 +419,46 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
         ))}
       </div>
 
-      {/* Gráfico de recuperação por mês de pagamento */}
+      {/* Gráfico: volume recuperado por mês de pagamento */}
       <div className="card">
-        <div className="flex items-center gap-1 mb-4">
-          <h2 className="text-sm font-semibold text-slate-700">Recuperação por Mês de Pagamento</h2>
+        <div className="flex items-center gap-1 mb-1">
+          <h2 className="text-sm font-semibold text-slate-700">Volume Recuperado por Mês de Pagamento</h2>
           <TooltipInfo
-            text="Agrupa os pagamentos recebidos pelo mês em que o dinheiro entrou (data de pagamento), não pela competência original. Mostra o ritmo de recuperação ao longo do tempo."
+            text="Agrupa os pagamentos pelo mês em que o dinheiro entrou (data de pagamento). Somente parcelas de competências anteriores ao mês atual (dinheiro velho). A linha azul mostra o total acumulado."
             position="bottom"
           />
         </div>
+        <p className="text-xs text-slate-400 mb-4">Parcelas vencidas · agrupadas pela data de recebimento</p>
         {chartData.length === 0 ? (
           <p className="text-sm text-slate-400 py-8 text-center">Nenhum pagamento registrado para dinheiro velho</p>
         ) : (
           <div className="overflow-x-auto">
-            <div style={{ minWidth: Math.max(500, chartData.length * 64) }}>
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={chartData} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+            <div style={{ minWidth: Math.max(560, chartData.length * 72) }}>
+              <ResponsiveContainer width="100%" height={280}>
+                <ComposedChart data={chartData} margin={{ top: 8, right: 40, left: 8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis
+                    yAxisId="left"
                     tickFormatter={v => `${(v / 1000).toFixed(0)}k`}
                     tick={{ fontSize: 11 }}
-                    width={48}
+                    width={52}
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    tickFormatter={v => `${(v / 1000).toFixed(0)}k`}
+                    tick={{ fontSize: 11, fill: '#3b82f6' }}
+                    width={52}
                   />
                   <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="valor" name="Recuperado" fill="#22c55e" radius={[4, 4, 0, 0]} />
-                </BarChart>
+                  <Legend
+                    formatter={v => v === 'valor' ? 'Recuperado no mês' : 'Acumulado'}
+                    wrapperStyle={{ fontSize: 11 }}
+                  />
+                  <Bar yAxisId="left" dataKey="valor" name="valor" fill="#22c55e" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                  <Line yAxisId="right" dataKey="acumulado" name="acumulado" type="monotone" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3, fill: '#3b82f6' }} />
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>
@@ -306,37 +467,62 @@ export default function RecuperacaoDinheiroVelho({ rows }) {
 
       {/* Tabela por competência */}
       <div className="card overflow-auto">
-        <div className="flex items-center gap-1 mb-4">
+        <div className="flex items-center gap-1 mb-1">
           <h2 className="text-sm font-semibold text-slate-700">Detalhamento por Competência</h2>
           <TooltipInfo
-            text="Cada linha representa uma competência (mês de vencimento original). 'Recuperado' = cobranças daquela competência já pagas. 'Em Aberto' = ainda vencidas. '% Rec.' = Recuperado ÷ Total da competência."
+            text="Cada linha representa uma competência (mês de vencimento original). Clique em uma linha para expandir e ver todas as parcelas individuais. 'Recuperado' = cobranças já pagas. 'Em Aberto' = ainda vencidas."
             position="bottom"
           />
         </div>
+        <p className="text-xs text-slate-400 mb-4">Clique em uma linha para ver as parcelas</p>
         {tableData.length === 0 ? (
           <p className="text-sm text-slate-400 py-6 text-center">Nenhum dado disponível</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100">
+                <th className="text-left py-2 pr-4 text-xs font-semibold text-slate-500 uppercase tracking-wide w-6" />
                 {['Competência', 'Total', 'Recuperado', 'Em Aberto', '% Recuperado'].map(h => (
                   <th key={h} className="text-left py-2 pr-4 text-xs font-semibold text-slate-500 uppercase tracking-wide last:min-w-[160px]">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {tableData.map(row => (
-                <tr key={row.key} className="border-b border-slate-50 hover:bg-slate-50">
-                  <td className="py-2.5 pr-4 font-medium text-slate-700">{row.label}</td>
-                  <td className="py-2.5 pr-4 text-slate-600">{fmt(row.total)}</td>
-                  <td className="py-2.5 pr-4 text-green-600 font-medium">{fmt(row.rec)}</td>
-                  <td className="py-2.5 pr-4 text-red-500">{fmt(row.ab)}</td>
-                  <td className="py-2.5 pr-4"><PctBar value={row.pctRec} /></td>
-                </tr>
-              ))}
+              {tableData.map(row => {
+                const isOpen = expandedKey === row.key;
+                return (
+                  <>
+                    <tr
+                      key={row.key}
+                      onClick={() => setExpandedKey(isOpen ? null : row.key)}
+                      className={`border-b border-slate-100 cursor-pointer transition-colors ${isOpen ? 'bg-blue-50' : 'hover:bg-slate-50'}`}
+                    >
+                      <td className="py-2.5 pl-2 pr-2 text-slate-400">
+                        {isOpen
+                          ? <ChevronDown className="w-3.5 h-3.5 text-blue-500" />
+                          : <ChevronRight className="w-3.5 h-3.5" />
+                        }
+                      </td>
+                      <td className="py-2.5 pr-4 font-medium text-slate-700">{row.label}</td>
+                      <td className="py-2.5 pr-4 text-slate-600">{fmt(row.total)}</td>
+                      <td className="py-2.5 pr-4 text-green-600 font-medium">{fmt(row.rec)}</td>
+                      <td className="py-2.5 pr-4 text-red-500">{fmt(row.ab)}</td>
+                      <td className="py-2.5 pr-4"><PctBar value={row.pctRec} /></td>
+                    </tr>
+                    {isOpen && (
+                      <tr key={`${row.key}-expand`}>
+                        <td colSpan={6} className="p-0">
+                          <ParcelasExpand rows={velhoRows} competenciaKey={row.key} />
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-200 bg-slate-50">
+                <td className="py-2.5 pl-2" />
                 <td className="py-2.5 pr-4 font-bold text-slate-700">Total</td>
                 <td className="py-2.5 pr-4 font-bold text-slate-700">{fmt(stats.totalBase)}</td>
                 <td className="py-2.5 pr-4 font-bold text-green-600">{fmt(stats.totalRec)}</td>

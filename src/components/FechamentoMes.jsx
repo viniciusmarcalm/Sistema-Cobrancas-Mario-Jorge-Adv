@@ -361,7 +361,7 @@ export default function FechamentoMes({ rows }) {
               colorClass={statsA.pctInadimplencia > 30 ? 'text-red-700' : 'text-amber-700'}
               icon={TrendingDown}
               iconBg="bg-amber-100 text-amber-600"
-              tooltip="Vencidos ÷ (Vencidos + Recebidos) × 100."
+              tooltip="Fórmula: Σ Valor (Vencidas) ÷ [Σ Valor (Vencidas) + Σ Valor (Recebidas)] × 100. Período de referência: Vencimento Original para vencidas, Data de Pagamento para recebidas. Confirmadas e pendentes são excluídas do cálculo."
             />
             <StatCard
               label="Taxa de Recebimento"
@@ -370,7 +370,7 @@ export default function FechamentoMes({ rows }) {
               colorClass="text-blue-700"
               icon={DollarSign}
               iconBg="bg-blue-100 text-blue-600"
-              tooltip="Recebidos ÷ (Vencidos + Recebidos) × 100."
+              tooltip="Fórmula: Σ Valor (Recebidas) ÷ [Σ Valor (Vencidas) + Σ Valor (Recebidas)] × 100. Complemento direto da Taxa de Inadimplência — as duas somam sempre 100%. Período de referência: Data de Pagamento para recebidas."
             />
           </div>
 
@@ -482,7 +482,6 @@ export default function FechamentoMes({ rows }) {
                       { label: '% Dinheiro velho',    a: statsA.composicao?.pctVelho ?? 0,       b: statsB.composicao?.pctVelho ?? 0,       fmt: fmtPct, lowerIsBetter: true  },
                       { label: 'Cobranças recebidas', a: statsA.countPagos,                      b: statsB.countPagos,                      fmt: v => v, lowerIsBetter: false },
                       { label: 'Cobranças vencidas',  a: statsA.countVencidos,                   b: statsB.countVencidos,                   fmt: v => v, lowerIsBetter: true  },
-                      { label: 'Clientes únicos',     a: statsA.totalClientes,                   b: statsB.totalClientes,                   fmt: v => v, lowerIsBetter: false },
                     ].map(row => {
                       const delta = row.b - row.a;
                       const isGood = row.lowerIsBetter ? delta < 0 : delta > 0;

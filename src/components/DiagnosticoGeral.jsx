@@ -171,8 +171,13 @@ export default function DiagnosticoGeral({ rows = [] }) {
   const availableMonths = useMemo(() => {
     const map = {};
     rows.forEach(r => {
-      if (r.competenciaKey && r.competenciaKey !== 'Sem data')
-        map[r.competenciaKey] = r.competenciaLabel;
+      if (r.situacao === 'recebida' && r.dataPagamento) {
+        const pd = r.dataPagamento;
+        const key = `${pd.getFullYear()}-${String(pd.getMonth() + 1).padStart(2, '0')}`;
+        if (!map[key]) map[key] = pd.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+      } else if (r.competenciaKey && r.competenciaKey !== 'Sem data') {
+        if (!map[r.competenciaKey]) map[r.competenciaKey] = r.competenciaLabel;
+      }
     });
     return Object.entries(map)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -371,7 +376,7 @@ export default function DiagnosticoGeral({ rows = [] }) {
           sub2={`${kpis.totalRecebidas} cobranças recebidas`}
           icon={DollarSign}
           color="green"
-          tooltip="Soma da coluna 'Valor' de todos os registros com Situação = 'Recebida'. O valor líquido desconta as taxas do sistema."
+          tooltip="Soma da coluna 'Valor' de todos os registros com Situação = 'Recebida'. Quando um filtro de período está ativo, usa a Data de Pagamento como referência (dinheiro que entrou em caixa no período). O valor líquido usa a coluna 'Valor Líquido'."
         />
         <KPICard
           title="Taxa de Inadimplência"
@@ -406,19 +411,34 @@ export default function DiagnosticoGeral({ rows = [] }) {
 
         {/* Summary cards */}
         <div className="grid grid-cols-4 lg:grid-cols-8 gap-2 mb-6">
-          {agingData.map(d => (
-            <button
-              key={d.bucket}
-              onClick={() => setDrillBucket(d.bucket)}
-              className="text-center p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-300 hover:bg-white hover:shadow-sm transition-all cursor-pointer group"
-            >
-              <div className="w-3 h-3 rounded-full mx-auto mb-2 group-hover:scale-110 transition-transform" style={{ backgroundColor: AGING_COLORS[d.bucket] }} />
-              <p className="text-xs font-medium text-slate-600 mb-1 leading-tight">{d.bucket}</p>
-              <p className="text-sm font-bold text-slate-800">{fmtBRL(d.valor)}</p>
-              <p className="text-xs text-slate-400">Liq: {fmtBRL(d.valorLiquido ?? d.valor)}</p>
-              <p className="text-xs text-slate-500">{d.count} cobr.</p>
-            </button>
-          ))}
+          {agingData.map(d => {
+            const isFuturo = d.bucket === 'Vencimento futuro';
+            return (
+              <button
+                key={d.bucket}
+                onClick={() => setDrillBucket(d.bucket)}
+                className={`text-center p-3 rounded-xl border hover:shadow-sm transition-all cursor-pointer group relative ${
+                  isFuturo
+                    ? 'bg-amber-50 border-amber-200 hover:border-amber-400 hover:bg-amber-50'
+                    : 'bg-slate-50 border-slate-100 hover:border-slate-300 hover:bg-white'
+                }`}
+              >
+                {isFuturo && (
+                  <div
+                    className="absolute top-1.5 right-1.5"
+                    title="Anomalia: cobranças marcadas como 'Vencida' mas com data futura ou sem data de vencimento. Verifique esses lançamentos na planilha de origem. Clique no card para ver os detalhes."
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                  </div>
+                )}
+                <div className="w-3 h-3 rounded-full mx-auto mb-2 group-hover:scale-110 transition-transform" style={{ backgroundColor: AGING_COLORS[d.bucket] }} />
+                <p className={`text-xs font-medium mb-1 leading-tight ${isFuturo ? 'text-amber-700' : 'text-slate-600'}`}>{d.bucket}</p>
+                <p className="text-sm font-bold text-slate-800">{fmtBRL(d.valor)}</p>
+                <p className="text-xs text-slate-400">Liq: {fmtBRL(d.valorLiquido ?? d.valor)}</p>
+                <p className="text-xs text-slate-500">{d.count} cobr.</p>
+              </button>
+            );
+          })}
         </div>
 
         {/* Bar chart — clickable bars */}
@@ -510,7 +530,7 @@ export default function DiagnosticoGeral({ rows = [] }) {
           <div className="flex items-center gap-2">
             <Activity className="w-5 h-5 text-slate-500" />
             <h2 className="text-base font-semibold text-slate-800">Evolução de Indicadores</h2>
-            <TooltipInfo text="Analisa se os indicadores de recebimento e inadimplência melhoraram ou pioraram ao longo do tempo, usando regressão linear sobre os meses selecionados." />
+            <TooltipInfo text="Recebido agrupado pela coluna 'Data de Pagamento'; Vencido agrupado pela coluna 'Vencimento Original'. A tendência (seta) é calculada por regressão linear sobre os meses do período, indicando se os indicadores estão melhorando ou piorando." />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -569,7 +589,7 @@ export default function DiagnosticoGeral({ rows = [] }) {
             <h2 className="text-base font-semibold text-slate-800">
               Recebimento &amp; Inadimplência — Evolução Mensal
             </h2>
-            <TooltipInfo text="Barras: valores absolutos de recebimento (verde) e inadimplência (vermelho). Linha laranja: % de inadimplência no eixo direito. Linha pontilhada vermelha: referência em 20%." />
+            <TooltipInfo text="Barras verdes: soma da coluna 'Valor' das recebidas por Data de Pagamento. Barras vermelhas: soma das vencidas por Vencimento Original. Linha laranja (eixo direito): % inadimplência = Vencido ÷ (Vencido + Recebido) × 100. Linha tracejada vermelha: referência de 20%." />
           </div>
           <p className="text-xs text-slate-400 mb-4">
             Recebido → Data de Pagamento &nbsp;·&nbsp; Vencidos → Vencimento Original
